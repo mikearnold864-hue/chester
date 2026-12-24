@@ -12,7 +12,7 @@ import pandas as pd
 ET = ZoneInfo("America/New_York"); HERE = Path(__file__).parent; DATA = HERE/"data.json"
 RAW = "https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv"
 REL = "https://github.com/nflverse/nflverse-data/releases/download/"
-FIRST = (2026, 17)          # earlier weeks were picked by hand: grade them, never pick them
+FIRST = (2026, 17)          # week 16 spread picks were made by hand: only its wind picks and grading are automatic
 PACKED = 2025               # last season inside history/
 MAX_LINE_AGE_H = 3.0        # longest normal gap measured in the line file was 2.3 hours
 WIND_MPH, GAP_TWO, GAP_FOUR = 10.0, 2.0, 4.0      # bot rules, fixed Dec 24, 2026
@@ -86,6 +86,30 @@ def make_picks(e, r, model, at, status):
         else: P.append(dict(bot="wind", game=e["id"], kind="under", side="under", line=e["total"], odds=odds, status=status, at=at))
     return P, notes
 
+def wind_only(src, D, rows, byid, now, stamp, log):
+    """Week 16: official wind reading on game day. Never touches the hand-made spread picks."""
+    for i, e in byid.items():
+        r = rows.get(i)
+        if e["week"] != "2026-16" or r is None or r.roof != "outdoors" or e["windStatus"] == "official" or num(r.home_score) is not None: continue
+        k = kick(r); mine = [p for p in D["picks"] if p["game"] == i and p["bot"] == "wind" and p["status"] != "locked"]
+        if now < lock_time(k): continue
+        e.pop("wait", None); w = why = None
+        if now < k:
+            try: age = (now-src.line_time()).total_seconds()/3600
+            except Exception as x: age = None; log.append(f"line age unknown: {x}")
+            if age is None or age > MAX_LINE_AGE_H: why = "The betting line was too old"
+            else:
+                try: w = src.wind(*OUTDOOR[r.stadium_id], k)
+                except Exception as x: log.append(f"wind {i}: {x}")
+                if w is None: why = "Waiting for a wind forecast"
+            if why: e["wait"] = why; log.append(f"waiting {i}: {why}"); continue
+            probe = dict(e, wind=w, total=plain(r.total_line)); P, notes = make_picks(probe, r, None, stamp, "locked")
+            D["picks"] = [p for p in D["picks"] if p not in mine]+P; e.update(wind=w, windStatus="official")
+            if notes: e["skip"] = ". ".join(notes)
+            log.append(f"wind reading {i}: {w} mph, {len(P)} picks")
+        elif not e.get("skip"):
+            D["picks"] = [p for p in D["picks"] if p not in mine]; e["skip"] = "No official wind reading before kickoff"; log.append("missed wind "+i)
+
 def run(src, D):
     now = src.now(); stamp = now.isoformat(timespec="seconds"); old = copy.deepcopy(D); log = []
     G = src.games(); G = G[G.season >= 2026] if len(G) else G
@@ -143,6 +167,7 @@ def run(src, D):
                     if notes: e["skip"] = ". ".join(notes)
                 elif final: e["wait"] = hold; log.append(f"waiting {i}: {hold}")
             D["note"] = "Lines, odds and results from nflverse."; D["linesAt"] = None if age is None else (now-timedelta(hours=age)).isoformat(timespec="seconds")
+    if todo and min((r.season, r.week) for r in todo) == (2026, 16): wind_only(src, D, rows, byid, now, stamp, log)
     # 3. a locked pick can never change, and no lock may be dated after kickoff
     was = [p for p in old["picks"] if p["status"] == "locked"]; isnow = [p for p in D["picks"] if p["status"] == "locked"]
     assert all(p in isnow for p in was), "a locked pick changed: nothing saved"
@@ -157,9 +182,16 @@ class Source(Live):
     def all_games(self): return self._g
 
 if __name__ == "__main__":
-    D = json.loads(DATA.read_text()); changed, log = run(Source(), D); print("\n".join(log) or "nothing due")
+    D = json.loads(DATA.read_text()); changed, log = run(Source(), D)
+    if "--check" in sys.argv: D["updated"] = datetime.now(ET).isoformat(timespec="seconds"); changed = True   # proves saving works
+    print("\n".join(log) or "nothing due")
     if changed: DATA.write_text(json.dumps(D, indent=1)+"\n")
     print("saved" if changed else "no change")
     if "--check" in sys.argv:
         s = Source(); k = s.now().replace(minute=0, second=0, microsecond=0)+timedelta(hours=6)
         print("line file age, hours:", round((s.now()-s.line_time()).total_seconds()/3600, 2)); print("Chicago wind in 6 hours:", s.wind(41.8623, -87.6167, k))
+        from model import predict
+        g = s.games(); u = g[(g.season >= 2026) & g.home_score.isna() & g.spread_line.notna()].sort_values(["season", "week"])
+        if len(u):
+            y, w = int(u.season.iloc[0]), int(u.week.iloc[0]); m = predict(g, y, w, *s.season_files(range(PACKED+1, y+1)))
+            print("model:", {k: round(float(v), 1) for k, v in m.items()})
