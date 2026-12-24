@@ -1,0 +1,32 @@
+name: Chester
+on:
+  schedule:
+    - cron: "7,37 * * 9-12,1,2 *"   # every 30 minutes in football season
+    - cron: "11 13 * 3-8 *"         # once a day in the off-season
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: chester
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - run: python chester.py ${{ github.event_name == 'workflow_dispatch' && '--check' || '' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Save
+        run: |
+          git diff --quiet data.json && exit 0
+          git config user.name chester-bot
+          git config user.email chester-bot@users.noreply.github.com
+          git commit -q -m "Chester update" data.json
+          git pull -q --rebase && git push -q
