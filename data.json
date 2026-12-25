@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-25T03:27:31-05:00",
+ "updated": "2026-12-25T09:01:59-05:00",
  "week": "2026-16",
  "weekName": "Week 16",
  "note": "Spreads and totals matched ScoresAndOdds on Dec 24, which does not label them as consensus. Spread odds from nflverse.",
@@ -29,8 +29,8 @@
    "line": 3.5,
    "total": 48.5,
    "chester": 3.8,
-   "wind": 18,
-   "windStatus": "preview",
+   "wind": 18.8,
+   "windStatus": "official",
    "homeScore": null,
    "awayScore": null,
    "closeLine": null,
@@ -45,8 +45,8 @@
    "line": -3,
    "total": 52.5,
    "chester": -3.2,
-   "wind": 3,
-   "windStatus": "preview",
+   "wind": 5.0,
+   "windStatus": "official",
    "homeScore": null,
    "awayScore": null,
    "closeLine": null,
@@ -61,8 +61,8 @@
    "line": 3.5,
    "total": 40.5,
    "chester": 3.3,
-   "wind": 6,
-   "windStatus": "preview",
+   "wind": 5.0,
+   "windStatus": "official",
    "homeScore": null,
    "awayScore": null,
    "closeLine": null,
@@ -337,10 +337,10 @@
    "game": "2026-16-GB-CHI",
    "kind": "under",
    "side": "under",
-   "line": 48.5,
-   "odds": -115,
-   "status": "preview",
-   "at": "2026-12-24T06:20:00-05:00"
+   "line": 47.5,
+   "odds": -105,
+   "status": "locked",
+   "at": "2026-12-25T09:01:59-05:00"
   }
  ]
 }
