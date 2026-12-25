@@ -160,6 +160,9 @@ def run(src, D):
                 if ready and ws == "no reading" and r.location != "Neutral" and k.hour >= 12 and k-now > timedelta(minutes=75): ready = False; hold = "Waiting for a wind forecast"
                 D["picks"] = [q for q in D["picks"] if q["game"] != i or q["status"] == "locked"]
                 P, notes = make_picks(e, r, mod, stamp, "locked" if ready else "preview"); D["picks"] += P
+                if age is not None and age <= MAX_LINE_AGE_H:      # side test: what if each pick had been locked the first time it showed up?
+                    E = D.setdefault("early", []); seen = {(q["bot"], q["game"]) for q in E}
+                    E += [dict(q, status="early", chester=e["chester"], wind=e["wind"]) for q in P if (q["bot"], q["game"]) not in seen]
                 e.pop("wait", None); e.pop("skip", None)
                 if ready:
                     e["done"] = True; log.append(f"locked {i}: {len(P)} picks")
@@ -171,6 +174,7 @@ def run(src, D):
     # 3. a locked pick can never change, and no lock may be dated after kickoff
     was = [p for p in old["picks"] if p["status"] == "locked"]; isnow = [p for p in D["picks"] if p["status"] == "locked"]
     assert all(p in isnow for p in was), "a locked pick changed: nothing saved"
+    assert D.get("early", [])[:len(old.get("early", []))] == old.get("early", []), "an early pick changed: nothing saved"
     for p in isnow:
         if p not in was: assert datetime.fromisoformat(p["at"]) < datetime.fromisoformat(byid[p["game"]]["kick"]), "late lock: nothing saved"
     changed = D != old
