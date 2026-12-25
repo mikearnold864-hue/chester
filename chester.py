@@ -177,12 +177,28 @@ def run(src, D):
     if changed or D.get("updated", "")[:10] != stamp[:10]: D["updated"] = stamp; changed = True
     return changed, log
 
+def next_due(rows, D, now):
+    """When something is next worth doing: a lock, a retry, or a final score. None if nothing is in sight."""
+    byid = {e["id"]: e for e in D["games"]}; T = []
+    for i, r in rows.items():
+        e = byid.get(i, {}); k = kick(r); auto = (r.season, r.week) >= FIRST
+        if (not auto and (r.season, r.week) != (2026, 16)) or e.get("homeScore") is not None: continue
+        if k > now:
+            need = not e.get("done") if auto else r.roof == "outdoors" and e.get("windStatus") != "official"
+            if need: T.append(max(lock_time(k)+timedelta(minutes=2), now+timedelta(minutes=20)) if now >= lock_time(k) else lock_time(k)+timedelta(minutes=2))
+        if now < k+timedelta(hours=8): T.append(max(k+timedelta(hours=3), now+timedelta(minutes=10)))
+    return min(T, default=None)
+
 class Source(Live):
     def games(self): self._g = Live.games(self); return self._g
     def all_games(self): return self._g
 
 if __name__ == "__main__":
-    D = json.loads(DATA.read_text()); changed, log = run(Source(), D)
+    D = json.loads(DATA.read_text())
+    if "--next" in sys.argv:                    # seconds until something is due, for watch.py
+        s = Source(); g = s.games(); n = s.now(); t = next_due({key(r): r for r in g[g.season >= 2026].itertuples()}, D, n)
+        print("none" if t is None else int((t-n).total_seconds())); sys.exit()
+    changed, log = run(Source(), D)
     if "--check" in sys.argv: D["updated"] = datetime.now(ET).isoformat(timespec="seconds"); changed = True   # proves saving works
     print("\n".join(log) or "nothing due")
     if changed: DATA.write_text(json.dumps(D, indent=1)+"\n")
